@@ -47,7 +47,6 @@ jobs:
           path = pathlib.Path("app/src/main/java/com/vynzo/social/MainActivity.kt")
           text = path.read_text(encoding="utf-8")
 
-          # Print lines 1004, 1025, 1039, 1246 so we have exact visibility if anything else is passed
           lines = text.splitlines()
           for ln in:
               if ln <= len(lines):
