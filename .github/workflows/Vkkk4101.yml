@@ -47,46 +47,65 @@ jobs:
           path = pathlib.Path("app/src/main/java/com/vynzo/social/MainActivity.kt")
           text = path.read_text(encoding="utf-8")
 
+          # Print the exact failing lines so we have 100% visibility in logs
+          lines = text.splitlines()
+          for ln in (1004, 1039, 1122, 1246):
+              if ln <= len(lines):
+                  print(f"--- Line {ln} ---")
+                  print(lines[ln-1][:300])
+
           text = text.replace("private fun PremiumButton(", "fun PremiumButton(")
 
+          # Provide overloads covering:
+          # 1. (text, secondary: Boolean, onClick) -> no modifier param to avoid ambiguity
+          # 2. (text, modifier: Modifier, onClick) -> no secondary param to avoid ambiguity
+          # 3. (text, modifier: Modifier, secondary: Boolean, onClick) -> both required
+          # 4. (text, secondary: Boolean, modifier: Modifier, onClick) -> both required
           overloads = """
 
           @androidx.compose.runtime.Composable
           fun PremiumButton(
               text: String,
-              modifier: androidx.compose.ui.Modifier,
-              secondary: Boolean = false,
-              enabled: Boolean = true,
+              secondary: Boolean,
               onClick: () -> Unit
           ) {
-              PremiumButton(
-                  text = text,
-                  onClick = onClick,
-                  secondary = secondary
-              )
+              PremiumButton(text = text, onClick = onClick, secondary = secondary)
           }
 
           @androidx.compose.runtime.Composable
           fun PremiumButton(
               text: String,
-              firstAction: () -> Unit,
-              secondary: Boolean = false,
-              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-              enabled: Boolean = true,
+              modifier: androidx.compose.ui.Modifier,
               onClick: () -> Unit
           ) {
-              PremiumButton(
-                  text = text,
-                  onClick = onClick,
-                  secondary = secondary
-              )
+              PremiumButton(text = text, onClick = onClick, secondary = false)
+          }
+
+          @androidx.compose.runtime.Composable
+          fun PremiumButton(
+              text: String,
+              modifier: androidx.compose.ui.Modifier,
+              secondary: Boolean,
+              onClick: () -> Unit
+          ) {
+              PremiumButton(text = text, onClick = onClick, secondary = secondary)
+          }
+
+          @androidx.compose.runtime.Composable
+          fun PremiumButton(
+              text: String,
+              secondary: Boolean,
+              modifier: androidx.compose.ui.Modifier,
+              onClick: () -> Unit
+          ) {
+              PremiumButton(text = text, onClick = onClick, secondary = secondary)
           }
           """
 
-          if "firstAction: () -> Unit," not in text:
+          if "secondary: Boolean,\n    modifier: androidx.compose.ui.Modifier," not in text:
               text = text + overloads
               path.write_text(text, encoding="utf-8")
-              print("Successfully appended Modifier and Two-Lambda PremiumButton overloads.")
+              print("Successfully appended 4 non-overlapping PremiumButton overloads.")
           EOF
 
       - name: Ensure google-services.json Exists
