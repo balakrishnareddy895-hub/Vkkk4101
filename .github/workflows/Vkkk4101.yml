@@ -49,7 +49,7 @@ jobs:
 
           text = text.replace("private fun PremiumButton(", "fun PremiumButton(")
 
-          overload = """
+          overloads = """
 
           @androidx.compose.runtime.Composable
           fun PremiumButton(
@@ -65,12 +65,27 @@ jobs:
                   secondary = secondary
               )
           }
+
+          @androidx.compose.runtime.Composable
+          fun PremiumButton(
+              text: String,
+              secondary: Boolean,
+              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+              enabled: Boolean = true,
+              onClick: () -> Unit
+          ) {
+              PremiumButton(
+                  text = text,
+                  onClick = onClick,
+                  secondary = secondary
+              )
+          }
           """
 
           if "modifier: androidx.compose.ui.Modifier," not in text:
-              text = text + overload
+              text = text + overloads
               path.write_text(text, encoding="utf-8")
-              print("Successfully appended unambiguous PremiumButton overload.")
+              print("Successfully appended both unambiguous PremiumButton overloads.")
           EOF
 
       - name: Ensure google-services.json Exists
