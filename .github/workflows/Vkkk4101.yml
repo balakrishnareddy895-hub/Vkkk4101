@@ -49,46 +49,15 @@ jobs:
 
           text = text.replace("private fun PremiumButton(", "fun PremiumButton(")
 
-          overloads = """
+          overload = """
 
           @androidx.compose.runtime.Composable
           fun PremiumButton(
               text: String,
-              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+              modifier: androidx.compose.ui.Modifier,
               secondary: Boolean = false,
               enabled: Boolean = true,
               onClick: () -> Unit
-          ) {
-              PremiumButton(
-                  text = text,
-                  onClick = onClick,
-                  secondary = secondary
-              )
-          }
-
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              secondary: Boolean,
-              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-              enabled: Boolean = true,
-              onClick: () -> Unit
-          ) {
-              PremiumButton(
-                  text = text,
-                  onClick = onClick,
-                  secondary = secondary
-              )
-          }
-
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              onClick: () -> Unit,
-              extraAction: () -> Unit,
-              secondary: Boolean = false,
-              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-              enabled: Boolean = true
           ) {
               PremiumButton(
                   text = text,
@@ -98,10 +67,10 @@ jobs:
           }
           """
 
-          if "extraAction: () -> Unit" not in text:
-              text = text + overloads
+          if "modifier: androidx.compose.ui.Modifier," not in text:
+              text = text + overload
               path.write_text(text, encoding="utf-8")
-              print("Successfully appended PremiumButton overloads to MainActivity.kt.")
+              print("Successfully appended unambiguous PremiumButton overload.")
           EOF
 
       - name: Ensure google-services.json Exists
