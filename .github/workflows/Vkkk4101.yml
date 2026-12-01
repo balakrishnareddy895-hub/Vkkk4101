@@ -69,7 +69,8 @@ jobs:
           @androidx.compose.runtime.Composable
           fun PremiumButton(
               text: String,
-              secondary: Boolean,
+              firstAction: () -> Unit,
+              secondary: Boolean = false,
               modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
               enabled: Boolean = true,
               onClick: () -> Unit
@@ -82,10 +83,10 @@ jobs:
           }
           """
 
-          if "modifier: androidx.compose.ui.Modifier," not in text:
+          if "firstAction: () -> Unit," not in text:
               text = text + overloads
               path.write_text(text, encoding="utf-8")
-              print("Successfully appended both unambiguous PremiumButton overloads.")
+              print("Successfully appended Modifier and Two-Lambda PremiumButton overloads.")
           EOF
 
       - name: Ensure google-services.json Exists
