@@ -47,82 +47,132 @@ jobs:
           path = pathlib.Path("app/src/main/java/com/vynzo/social/MainActivity.kt")
           text = path.read_text(encoding="utf-8")
 
-          # Find and rewrite PremiumButton(arg1, arg2) calls in lines 995..1260
-          # where arg2 is not 'onClick =' and not 'secondary =' and not a lambda
-          lines = text.splitlines()
-          target_indices = range(995, min(1260, len(lines)))
-
-          def fix_line(line: str) -> str:
-              out = []
-              i = 0
-              n = len(line)
-              token = "PremiumButton("
+          def find_matching(s: str, start: int, open_ch: str, close_ch: str) -> int:
+              depth = 0
+              in_str = False
+              esc = False
+              i = start
+              n = len(s)
               while i < n:
-                  idx = line.find(token, i)
-                  if idx == -1:
-                      out.append(line[i:])
-                      break
-                  out.append(line[i:idx + len(token)])
-                  j = idx + len(token)
-                  depth = 1
-                  in_str = False
-                  esc = False
-                  comma_positions = []
-                  while j < n and depth > 0:
-                      ch = line[j]
-                      if in_str:
-                          if esc:
-                              esc = False
-                          elif ch == "\\":
-                              esc = True
-                          elif ch == '"':
-                              in_str = False
-                      else:
-                          if ch == '"':
-                              in_str = True
-                          elif ch == "(":
-                              depth += 1
-                          elif ch == ")":
-                              depth -= 1
-                              if depth == 0:
-                                  break
-                          elif ch == "," and depth == 1:
-                              comma_positions.append(j)
-                      j += 1
-                  inner = line[idx + len(token):j]
-                  if len(comma_positions) == 1:
-                      c = comma_positions[0] - (idx + len(token))
-                      arg1 = inner[:c].strip()
-                      arg2 = inner[c+1:].strip()
-                      # If arg2 is a boolean or named secondary=, keep only arg1 if trailing lambda follows,
-                      # or pass secondary = arg2 cleanly
-                      after_paren = line[j+1:].lstrip()
-                      if after_paren.startswith("{"):
-                          if arg2 in ("true", "false") or arg2.startswith("secondary"):
-                              sec_val = arg2 if arg2.startswith("secondary") else f"secondary = {arg2}"
-                              out.append(f"{arg1}, {sec_val}")
-                          else:
-                              # arg2 is an extra icon/label/modifier argument before trailing { onClick }
-                              out.append(f"{arg1}")
-                      else:
-                          out.append(inner)
+                  ch = s[i]
+                  if in_str:
+                      if esc:
+                          esc = False
+                      elif ch == "\\":
+                          esc = True
+                      elif ch == '"':
+                          in_str = False
                   else:
-                      out.append(inner)
-                  if j < n:
-                      out.append(")")
-                  i = j + 1
-              return "".join(out)
+                      if ch == '"':
+                          in_str = True
+                      elif ch == open_ch:
+                          depth += 1
+                      elif ch == close_ch:
+                          depth -= 1
+                          if depth == 0:
+                              return i
+                  i += 1
+              return -1
 
-          for idx in target_indices:
-              orig = lines[idx]
-              fixed = fix_line(orig)
-              if orig != fixed:
-                  print(f"Fixed line {idx+1}:")
-                  print(f"  Before: {orig.strip()[:140]}")
-                  print(f"  After : {fixed.strip()[:140]}")
-                  lines[idx] = fixed
+          def split_top_level_args(arg_str: str):
+              args = []
+              depth_p = 0
+              depth_b = 0
+              in_str = False
+              esc = False
+              last = 0
+              for i, ch in enumerate(arg_str):
+                  if in_str:
+                      if esc:
+                          esc = False
+                      elif ch == "\\":
+                          esc = True
+                      elif ch == '"':
+                          in_str = False
+                  else:
+                      if ch == '"':
+                          in_str = True
+                      elif ch == "(":
+                          depth_p += 1
+                      elif ch == ")":
+                          depth_p -= 1
+                      elif ch == "{":
+                          depth_b += 1
+                      elif ch == "}":
+                          depth_b -= 1
+                      elif ch == "," and depth_p == 0 and depth_b == 0:
+                          args.append(arg_str[last:i].strip())
+                          last = i + 1
+              tail = arg_str[last:].strip()
+              if tail:
+                  args.append(tail)
+              return args
 
-          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          # Rewrite every PremiumButton(...) { ... } across the whole file so onClick is passed inside (...)
+          out = []
+          i = 0
+          n = len(text)
+          token = "PremiumButton("
+          rewritten = 0
+
+          while i < n:
+              idx = text.find(token, i)
+              if idx == -1:
+                  out.append(text[i:])
+                  break
+              # Skip function declaration 'fun PremiumButton('
+              prefix = text[max(0, idx - 10):idx]
+              if "fun " in prefix:
+                  out.append(text[i:idx + len(token)])
+                  i = idx + len(token)
+                  continue
+
+              close_paren = find_matching(text, idx + len(token) - 1, "(", ")")
+              if close_paren == -1:
+                  out.append(text[i:])
+                  break
+
+              # Check if a trailing lambda { ... } follows ')'
+              k = close_paren + 1
+              while k < n and text[k] in " \t\r\n":
+                  k += 1
+
+              if k < n and text[k] == "{":
+                  close_brace = find_matching(text, k, "{", "}")
+                  if close_brace != -1:
+                      inner = text[idx + len(token):close_paren]
+                      lambda_body = text[k:close_brace + 1]
+                      args = split_top_level_args(inner)
+
+                      text_arg = None
+                      sec_arg = None
+                      for a in args:
+                          if a.startswith("text"):
+                              text_arg = a
+                          elif a.startswith("secondary") or a in ("true", "false"):
+                              sec_arg = a if a.startswith("secondary") else f"secondary = {a}"
+                          elif text_arg is None:
+                              text_arg = f"text = {a}"
+
+                      new_args = []
+                      if text_arg:
+                          new_args.append(text_arg)
+                      new_args.append(f"onClick = {lambda_body}")
+                      if sec_arg:
+                          new_args.append(sec_arg)
+
+                      out.append(text[i:idx])
+                      out.append(f"PremiumButton({', '.join(new_args)})")
+                      rewritten += 1
+                      i = close_brace + 1
+                      continue
+
+              out.append(text[i:close_paren + 1])
+              i = close_paren + 1
+
+          patched = "".join(out)
+          path.write_text(patched, encoding="utf-8")
+          print(f"Successfully rewrote {rewritten} PremiumButton(...) {{ ... }} calls.")
           EOF
 
       - name: Ensure google-services.json Exists
