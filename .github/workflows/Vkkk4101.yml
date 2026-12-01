@@ -48,7 +48,7 @@ jobs:
           text = path.read_text(encoding="utf-8")
 
           lines = text.splitlines()
-          for ln in:
+          for ln in (1004, 1025, 1039, 1122, 1246):
               if ln <= len(lines):
                   print(f"Line {ln}: {lines[ln-1]}")
 
