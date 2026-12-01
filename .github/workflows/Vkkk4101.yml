@@ -47,29 +47,9 @@ jobs:
           path = pathlib.Path("app/src/main/java/com/vynzo/social/MainActivity.kt")
           text = path.read_text(encoding="utf-8")
 
-          lines = text.splitlines()
-          for ln in (1004, 1025, 1039, 1122, 1246):
-              if ln <= len(lines):
-                  print(f"Line {ln}: {lines[ln-1]}")
-
           text = text.replace("private fun PremiumButton(", "fun PremiumButton(")
 
           overloads = """
-
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              secondary: Boolean,
-              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-              enabled: Boolean = true,
-              onClick: () -> Unit
-          ) {
-              PremiumButton(
-                  text = text,
-                  onClick = onClick,
-                  secondary = secondary
-              )
-          }
 
           @androidx.compose.runtime.Composable
           fun PremiumButton(
@@ -85,12 +65,28 @@ jobs:
                   secondary = secondary
               )
           }
+
+          @androidx.compose.runtime.Composable
+          fun PremiumButton(
+              text: String,
+              firstAction: () -> Unit,
+              secondary: Boolean = false,
+              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+              enabled: Boolean = true,
+              onClick: () -> Unit
+          ) {
+              PremiumButton(
+                  text = text,
+                  onClick = onClick,
+                  secondary = secondary
+              )
+          }
           """
 
-          if "secondary: Boolean,\n    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier," not in text:
+          if "firstAction: () -> Unit," not in text:
               text = text + overloads
               path.write_text(text, encoding="utf-8")
-              print("Successfully appended both non-overlapping PremiumButton overloads.")
+              print("Successfully appended Modifier and Two-Lambda PremiumButton overloads.")
           EOF
 
       - name: Ensure google-services.json Exists
