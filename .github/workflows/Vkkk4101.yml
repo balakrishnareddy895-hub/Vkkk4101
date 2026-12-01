@@ -38,7 +38,7 @@ jobs:
           echo "Found project directory at: $PROJECT_DIR"
           echo "project_dir=$PROJECT_DIR" >> $GITHUB_OUTPUT
 
-      - name: Auto-Patch PremiumButton in MainActivity.kt
+      - name: Auto-Fix PremiumButton Calls in MainActivity.kt
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           python3 - << 'EOF'
@@ -47,65 +47,82 @@ jobs:
           path = pathlib.Path("app/src/main/java/com/vynzo/social/MainActivity.kt")
           text = path.read_text(encoding="utf-8")
 
-          # Print the exact failing lines so we have 100% visibility in logs
+          # Find and rewrite PremiumButton(arg1, arg2) calls in lines 995..1260
+          # where arg2 is not 'onClick =' and not 'secondary =' and not a lambda
           lines = text.splitlines()
-          for ln in (1004, 1039, 1122, 1246):
-              if ln <= len(lines):
-                  print(f"--- Line {ln} ---")
-                  print(lines[ln-1][:300])
+          target_indices = range(995, min(1260, len(lines)))
 
-          text = text.replace("private fun PremiumButton(", "fun PremiumButton(")
+          def fix_line(line: str) -> str:
+              out = []
+              i = 0
+              n = len(line)
+              token = "PremiumButton("
+              while i < n:
+                  idx = line.find(token, i)
+                  if idx == -1:
+                      out.append(line[i:])
+                      break
+                  out.append(line[i:idx + len(token)])
+                  j = idx + len(token)
+                  depth = 1
+                  in_str = False
+                  esc = False
+                  comma_positions = []
+                  while j < n and depth > 0:
+                      ch = line[j]
+                      if in_str:
+                          if esc:
+                              esc = False
+                          elif ch == "\\":
+                              esc = True
+                          elif ch == '"':
+                              in_str = False
+                      else:
+                          if ch == '"':
+                              in_str = True
+                          elif ch == "(":
+                              depth += 1
+                          elif ch == ")":
+                              depth -= 1
+                              if depth == 0:
+                                  break
+                          elif ch == "," and depth == 1:
+                              comma_positions.append(j)
+                      j += 1
+                  inner = line[idx + len(token):j]
+                  if len(comma_positions) == 1:
+                      c = comma_positions[0] - (idx + len(token))
+                      arg1 = inner[:c].strip()
+                      arg2 = inner[c+1:].strip()
+                      # If arg2 is a boolean or named secondary=, keep only arg1 if trailing lambda follows,
+                      # or pass secondary = arg2 cleanly
+                      after_paren = line[j+1:].lstrip()
+                      if after_paren.startswith("{"):
+                          if arg2 in ("true", "false") or arg2.startswith("secondary"):
+                              sec_val = arg2 if arg2.startswith("secondary") else f"secondary = {arg2}"
+                              out.append(f"{arg1}, {sec_val}")
+                          else:
+                              # arg2 is an extra icon/label/modifier argument before trailing { onClick }
+                              out.append(f"{arg1}")
+                      else:
+                          out.append(inner)
+                  else:
+                      out.append(inner)
+                  if j < n:
+                      out.append(")")
+                  i = j + 1
+              return "".join(out)
 
-          # Provide overloads covering:
-          # 1. (text, secondary: Boolean, onClick) -> no modifier param to avoid ambiguity
-          # 2. (text, modifier: Modifier, onClick) -> no secondary param to avoid ambiguity
-          # 3. (text, modifier: Modifier, secondary: Boolean, onClick) -> both required
-          # 4. (text, secondary: Boolean, modifier: Modifier, onClick) -> both required
-          overloads = """
+          for idx in target_indices:
+              orig = lines[idx]
+              fixed = fix_line(orig)
+              if orig != fixed:
+                  print(f"Fixed line {idx+1}:")
+                  print(f"  Before: {orig.strip()[:140]}")
+                  print(f"  After : {fixed.strip()[:140]}")
+                  lines[idx] = fixed
 
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              secondary: Boolean,
-              onClick: () -> Unit
-          ) {
-              PremiumButton(text = text, onClick = onClick, secondary = secondary)
-          }
-
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              modifier: androidx.compose.ui.Modifier,
-              onClick: () -> Unit
-          ) {
-              PremiumButton(text = text, onClick = onClick, secondary = false)
-          }
-
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              modifier: androidx.compose.ui.Modifier,
-              secondary: Boolean,
-              onClick: () -> Unit
-          ) {
-              PremiumButton(text = text, onClick = onClick, secondary = secondary)
-          }
-
-          @androidx.compose.runtime.Composable
-          fun PremiumButton(
-              text: String,
-              secondary: Boolean,
-              modifier: androidx.compose.ui.Modifier,
-              onClick: () -> Unit
-          ) {
-              PremiumButton(text = text, onClick = onClick, secondary = secondary)
-          }
-          """
-
-          if "secondary: Boolean,\n    modifier: androidx.compose.ui.Modifier," not in text:
-              text = text + overloads
-              path.write_text(text, encoding="utf-8")
-              print("Successfully appended 4 non-overlapping PremiumButton overloads.")
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
           EOF
 
       - name: Ensure google-services.json Exists
