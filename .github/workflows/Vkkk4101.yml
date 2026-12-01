@@ -47,10 +47,24 @@ jobs:
           path = pathlib.Path("app/src/main/java/com/vynzo/social/MainActivity.kt")
           text = path.read_text(encoding="utf-8")
 
-          # Make PremiumButton non-private if it was private so top-level overloads can call it
           text = text.replace("private fun PremiumButton(", "fun PremiumButton(")
 
           overloads = """
+
+          @androidx.compose.runtime.Composable
+          fun PremiumButton(
+              text: String,
+              modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+              secondary: Boolean = false,
+              enabled: Boolean = true,
+              onClick: () -> Unit
+          ) {
+              PremiumButton(
+                  text = text,
+                  onClick = onClick,
+                  secondary = secondary
+              )
+          }
 
           @androidx.compose.runtime.Composable
           fun PremiumButton(
@@ -63,9 +77,7 @@ jobs:
               PremiumButton(
                   text = text,
                   onClick = onClick,
-                  secondary = secondary,
-                  modifier = modifier,
-                  enabled = enabled
+                  secondary = secondary
               )
           }
 
@@ -81,9 +93,7 @@ jobs:
               PremiumButton(
                   text = text,
                   onClick = onClick,
-                  secondary = secondary,
-                  modifier = modifier,
-                  enabled = enabled
+                  secondary = secondary
               )
           }
           """
